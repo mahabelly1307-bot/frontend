@@ -1,0 +1,98 @@
+.ticket-filters {
+  display: grid;
+  grid-template-columns: minmax(165px, 1.6fr) repeat(2, minmax(110px, 1fr)) auto;
+  align-items: end;
+  gap: 10px;
+  padding: 0 18px 17px;
+}
+
+.ticket-form, .ticket-detail { display: grid; gap: 16px; padding: 0 18px 20px; }
+.ticket-form-panel, .ticket-detail-panel { max-width: 850px; }
+.ticket-form-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+
+.ticket-filters label, .ticket-form label {
+  display: grid;
+  min-width: 0;
+  gap: 5px;
+  font-size: .88rem;
+  font-weight: 650;
+}
+
+.ticket-filters :is(input, select), .ticket-form :is(input, select, textarea) {
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 1px solid #cdd5e0;
+  border-radius: 8px;
+  background: #fff;
+  color: #152139;
+  font-size: 1rem;
+  font-weight: 400;
+}
+.ticket-form textarea { resize: vertical; }
+.ticket-form [aria-invalid="true"] { border-color: #b14537; }
+.ticket-filters :is(input, select):focus-visible, .ticket-form :is(input, select, textarea):focus-visible {
+  outline: 2px solid #435f89;
+  outline-offset: 1px;
+}
+
+.ticket-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  width: fit-content;
+  min-height: 40px;
+  padding: 8px 14px;
+  border-radius: 8px;
+  background: #182b4b;
+  color: white;
+  font-size: .88rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+.ticket-button:hover { background: #294268; }
+.ticket-button:disabled { opacity: .65; cursor: wait; }
+.ticket-badge { display: inline-flex; align-items: center; gap: 6px; }
+.ticket-badge i { width: 8px; height: 8px; flex: none; border-radius: 50%; background: #7c8da6; }
+.ticket-table { min-width: 640px; }
+.ticket-title-link { display: inline-grid; gap: 3px; color: #294b80; overflow-wrap: anywhere; }
+.ticket-title-link:hover strong { text-decoration: underline; }
+.ticket-title-link small { color: #52617a; font-size: .75rem; }
+.ticket-detail h3 { font-size: clamp(1.3rem, 3vw, 1.75rem); font-weight: 750; overflow-wrap: anywhere; }
+.ticket-detail h4 { font-weight: 700; margin-bottom: -10px; }
+.ticket-detail-badges { display: flex; flex-wrap: wrap; gap: 8px; }
+.ticket-description { color: #475870; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ticket-meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; border-top: 1px solid #e4e8ef; padding-top: 14px; }
+.ticket-meta dt { font-size: .79rem; color: #52617a; }
+.ticket-meta dd { font-size: .9rem; font-weight: 650; }
+.ticket-phone-editor { margin-top: 8px; }
+
+@media (max-width: 940px) {
+  .ticket-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 520px) {
+  .ticket-form-grid { grid-template-columns: minmax(0, 1fr); }
+  .ticket-filters label:first-child { grid-column: 1 / -1; }
+}
+
+.ticket-workspace { display: grid; gap: 15px; }
+.workspace-body { display: grid; gap: 14px; padding: 0 18px 18px; }
+.workspace-body .notice { margin: 0; }
+.workspace-muted, .workspace-files small, .workspace-history time, .workspace-messages time { color: var(--muted); font-size: .86rem; }
+.workspace-form { display: grid; gap: 10px; }
+.workspace-form label { display: grid; gap: 5px; color: var(--ink); font-size: .9rem; font-weight: 650; }
+.workspace-form :is(input, textarea, select):not([type="checkbox"]) { width: 100%; min-width: 0; padding: 8px 10px; background: white; border: 1px solid #c9d3e5; border-radius: 8px; font-weight: 400; }
+.workspace-form .workspace-check { display: flex; gap: 8px; align-items: center; }
+.workspace-form .workspace-check input { accent-color: var(--accent); }
+.workspace-actions { display: flex; gap: 10px 15px; align-items: center; flex-wrap: wrap; }
+.workspace-actions button:disabled { opacity: .55; cursor: default; }
+.workspace-messages, .workspace-files, .workspace-history { display: grid; gap: 9px; }
+.workspace-messages li { background: #f3f7ff; border: 1px solid var(--line); padding: 12px; border-radius: 10px; }
+.workspace-messages .internal-message { background: #fff5e7; border-color: #f3d9b6; }
+.workspace-messages li > div { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; }
+.workspace-messages p { margin-block: 5px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.workspace-files li { overflow-wrap: anywhere; }
+.workspace-history li { display: grid; grid-template-columns: minmax(130px, auto) 1fr; gap: 8px; padding-block: 5px; border-bottom: 1px solid var(--line); }
+.workspace-scores { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }

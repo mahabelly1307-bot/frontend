@@ -8,4 +8,6 @@ const api = axios.create({
     },
 });
 
+export const authorization = (token) => ({ headers: { Authorization: `Bearer ${token}` } });
+
 export default api;
