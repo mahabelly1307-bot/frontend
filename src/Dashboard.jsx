@@ -3,9 +3,8 @@ import {
   ArrowLeft, ArrowRight, BarChart3, Bell, BookOpen, Building2, ChevronRight, CircleCheck, Clock3, FolderOpen, Headset,
   LayoutDashboard, ListChecks, LogOut, Menu, Pencil, Plus, RefreshCw, Search, SlidersHorizontal, Ticket, Trash2, UserRound, Users,
 } from 'lucide-react'
-import { Link, Navigate, NavLink, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { Link, Navigate, NavLink, useNavigate, useParams } from 'react-router-dom'
 import api, { authorization } from './services/api'
-import './Dashboard.css'
 import Tickets from './Tickets'
 import WorkspaceOverview from './WorkspaceOverview'
 import { AddTechnician, Administration, CategoryForm, Companies, CompanyDetails, EditTechnician, Knowledge, Notifications, Reports, Users as UserAdministration } from './PortalPages'
@@ -81,9 +80,9 @@ function useDashboardData(token, endpoints, onExpired) {
   }
 }
 
-function Panel({ title, icon: Icon, action, children }) {
+function Panel({ title, icon: Icon, action, children, className = 'dash-panel' }) {
   return (
-    <section className="dash-panel">
+    <section className={className}>
       <div className="dash-panel-header">
         <h2><Icon size={19} aria-hidden="true" />{title}</h2>
         {action}
@@ -103,10 +102,10 @@ function DataState({ value, error, retry, children }) {
   return children
 }
 
-function DataTable({ columns, rows, empty }) {
+function DataTable({ columns, rows, empty, label = 'Tableau de données' }) {
   if (!rows?.length) return <p className="dash-state">{empty}</p>
   return (
-    <div className="dash-table-wrap" tabIndex={0} role="region" aria-label="Tableau de données">
+    <div className="dash-table-wrap" tabIndex={0} role="region" aria-label={label}>
       <table className="dash-table">
         <thead><tr>{columns.map(([label]) => <th key={label} scope="col">{label}</th>)}</tr></thead>
         <tbody>{rows.map((row) => (
@@ -119,13 +118,15 @@ function DataTable({ columns, rows, empty }) {
 
 const badge = (label, active = false) => <span className={active ? 'dash-badge dash-badge-green' : 'dash-badge'}>{label}</span>
 const nameCell = (row) => <strong>{row.name}</strong>
-const colorName = (row) => <span className="dash-color-name"><i style={{ backgroundColor: row.color }} />{row.name}</span>
+const colorName = (row) => <span className="dash-color-name"><i style={{ backgroundColor: row.color }} aria-hidden="true" />{row.name}</span>
 const stateCell = (row) => badge(row.is_active ? 'Actif' : 'Inactif', row.is_active)
 
 const teamColumns = [
-  ['Technicien', nameCell],
+  ['Technicien', (row) => <span className="team-person"><span><UserRound size={16} aria-hidden="true" /></span>{nameCell(row)}</span>],
   ['Département', (row) => row.department?.name ?? '—'],
-  ['Spécialités', (row) => row.specialties?.map((specialty) => specialty.name).join(', ') || '—'],
+  ['Spécialités', (row) => row.specialties?.length ? <ul className="team-specialty-tags">
+    {row.specialties.map((specialty) => <li key={specialty.id}>{specialty.name}</li>)}
+  </ul> : '—'],
   ['Affectations actives', (row) => showNumber(row.active_assignments)],
   ['Tickets résolus', (row) => showNumber(row.resolved_tickets)],
   ['Note moyenne', (row) => row.average_rating == null ? '—' : showNumber(row.average_rating)],
@@ -136,7 +137,7 @@ const references = [
     ['Priorité', colorName], ['Niveau', (row) => row.level],
   ] },
   { key: 'statuses', url: '/statuses', title: 'Statuts', icon: CircleCheck, columns: [
-    ['Statut', colorName], ['Type', (row) => row.is_final ? 'Final' : 'Intermédiaire'],
+    ['Statut', colorName], ['Type', (row) => badge(row.is_final ? 'Final' : 'Intermédiaire', row.is_final)],
   ] },
   { key: 'departments', url: '/departments', title: 'Départements et services', icon: Building2, columns: [
     ['Département', nameCell], ['Entreprise', (row) => row.company?.name ?? '—'], ['État', stateCell],
@@ -161,14 +162,18 @@ function formatDuration(minutes) {
 
 function PaginatedSection({ token, onExpired, team, supervisor, admin }) {
   const [page, setPage] = useState(1)
+  const [search, setSearch] = useState('')
   const [includeInactive, setIncludeInactive] = useState(false)
   const [editing, setEditing] = useState(null)
   const [addingCategory, setAddingCategory] = useState(false)
   const [message, setMessage] = useState('')
   const archive = useAction(token, onExpired)
-  const endpoints = useMemo(() => ({
-    list: `/${team ? 'technicians' : 'categories'}?per_page=15&page=${page}${includeInactive ? '&include_inactive=1' : ''}`,
-  }), [includeInactive, page, team])
+  const endpoints = useMemo(() => {
+    const filters = new URLSearchParams({ per_page: 15, page })
+    if (includeInactive) filters.set('include_inactive', '1')
+    if (search) filters.set('search', search)
+    return { list: `/${team ? 'technicians' : 'categories'}?${filters}` }
+  }, [includeInactive, page, search, team])
   const { data, errors, retry } = useDashboardData(token, endpoints, onExpired)
   const managesTeam = team && admin
   const managesCategories = !team && admin
@@ -190,7 +195,7 @@ function PaginatedSection({ token, onExpired, team, supervisor, admin }) {
     ...teamColumns,
     ...(includeInactive ? [['État', stateCell]] : []),
   ] : [
-    ['Catégorie', colorName],
+    ['Catégorie', (row) => <span className="category-name"><i style={{ backgroundColor: row.color }} aria-hidden="true" />{nameCell(row)}</span>],
     ['Description', (row) => row.description || '—'],
     ...(supervisor ? [
       ['Tickets', (row) => showNumber(row.tickets_count)],
@@ -202,26 +207,26 @@ function PaginatedSection({ token, onExpired, team, supervisor, admin }) {
   if (admin) {
     const actionsDisabled = archive.busy || editing !== null || addingCategory
     columns.push(['Actions', (item) => <div className="workspace-actions">
-      <button type="button" className="dash-text-button" disabled={actionsDisabled}
+      <button type="button" className="ticket-button ticket-link-button" disabled={actionsDisabled}
         aria-label={`Modifier ${item.name}`} onClick={() => { setMessage(''); setEditing(item) }}><Pencil size={15} aria-hidden="true" /> Modifier</button>
-      <button type="button" className="dash-text-button" disabled={actionsDisabled}
+      <button type="button" className="ticket-button ticket-link-button directory-remove" disabled={actionsDisabled}
         aria-label={`Supprimer ${item.name}`} onClick={() => remove(item)}><Trash2 size={15} aria-hidden="true" /> Supprimer</button>
     </div>])
   }
 
   return (
-    <Panel title={team ? (includeInactive ? 'Techniciens' : 'Techniciens actifs') : 'Catégories de support'} icon={team ? Users : FolderOpen}>
+    <Panel title={team ? (includeInactive ? 'Techniciens' : 'Techniciens actifs') : 'Catégories de support'} icon={team ? Users : FolderOpen}
+      className={team ? 'dash-panel management-directory team-directory' : 'dash-panel management-directory category-directory'}>
       {managesTeam && <>
         <AddTechnician token={token} onExpired={onExpired} onCreated={() => {
           setPage(1)
           retry()
-        }} />
-        <div className="workspace-body">
-          <label><input type="checkbox" checked={includeInactive} onChange={(event) => {
+        }}>
+          <label className="team-filter"><input type="checkbox" checked={includeInactive} onChange={(event) => {
             setIncludeInactive(event.target.checked)
             setPage(1)
           }} /> Afficher aussi les techniciens inactifs</label>
-        </div>
+        </AddTechnician>
         {editing && <EditTechnician key={editing.id} technician={editing} token={token} onExpired={onExpired}
           onCancel={() => setEditing(null)} onSaved={() => {
             setEditing(null)
@@ -229,10 +234,20 @@ function PaginatedSection({ token, onExpired, team, supervisor, admin }) {
             retry()
           }} />}
       </>}
-      {managesCategories && <div className="workspace-body">
-        <button type="button" className="ticket-button" disabled={archive.busy || editing !== null || addingCategory}
-          onClick={() => { setMessage(''); setAddingCategory(true) }}><Plus size={17} aria-hidden="true" /> Ajouter une catégorie</button>
-        {(addingCategory || editing) && <CategoryForm key={editing?.id ?? 'new'} category={editing} token={token} onExpired={onExpired}
+      {!team && <div className="workspace-actions directory-command-bar">
+        <form className="directory-search" role="search" aria-label="Recherche de catégories" onSubmit={(event) => {
+          event.preventDefault()
+          setSearch(new FormData(event.currentTarget).get('search').trim())
+          setPage(1)
+        }}>
+          <input type="search" name="search" aria-label="Nom ou description de la catégorie" placeholder="Nom ou description" maxLength={150} />
+          <button type="submit" className="ticket-button ticket-link-button"><Search size={16} aria-hidden="true" /> Rechercher</button>
+        </form>
+        {managesCategories && <button type="button" className="ticket-button" disabled={archive.busy || editing !== null || addingCategory}
+          onClick={() => { setMessage(''); setAddingCategory(true) }}><Plus size={17} aria-hidden="true" /> Ajouter une catégorie</button>}
+      </div>}
+      {managesCategories && (addingCategory || editing) && <div className="workspace-body directory-editor">
+        <CategoryForm key={editing?.id ?? 'new'} category={editing} token={token} onExpired={onExpired}
           onCancel={() => { setAddingCategory(false); setEditing(null) }}
           onSaved={(result) => {
             if (addingCategory) setPage(1)
@@ -240,7 +255,7 @@ function PaginatedSection({ token, onExpired, team, supervisor, admin }) {
             setEditing(null)
             setMessage(result.message)
             retry()
-          }} />}
+          }} />
       </div>}
       {(message || archive.error) && <div className="workspace-body">
         {message && <p className="notice success" role="status">{message}</p>}
@@ -248,7 +263,8 @@ function PaginatedSection({ token, onExpired, team, supervisor, admin }) {
       </div>}
       <DataState value={data.list} error={errors.list} retry={retry}>
         <DataTable rows={data.list?.data} columns={columns}
-          empty={team ? (includeInactive ? 'Aucun technicien.' : 'Aucun technicien actif.') : 'Aucune catégorie disponible.'} />
+          empty={team ? (includeInactive ? 'Aucun technicien.' : 'Aucun technicien actif.') : search
+            ? 'Aucune catégorie ne correspond à votre recherche.' : 'Aucune catégorie disponible.'} />
         {data.list?.meta.last_page > 1 && (
           <nav className="dash-pagination" aria-label="Pagination">
             <button type="button" disabled={page === 1} onClick={() => setPage(page - 1)} aria-label="Page précédente">
@@ -267,24 +283,26 @@ function PaginatedSection({ token, onExpired, team, supervisor, admin }) {
 
 function ReferenceSection({ token, onExpired, staff, admin, individual }) {
   const companies = useSection(admin ? '/companies' : null, token, onExpired)
-  const visible = staff ? [...references, slaReference] : references.filter(({ key }) => !individual || key !== 'departments')
+  const visible = useMemo(() => staff ? [...references, slaReference]
+    : references.filter(({ key }) => !individual || key !== 'departments'), [individual, staff])
   const endpoints = useMemo(() => Object.fromEntries(
-    (staff ? [...references, slaReference] : references).map(({ key, url }) => [key, url]),
-  ), [staff])
+    visible.map(({ key, url }) => [key, url]),
+  ), [visible])
   const { data, errors, retry } = useDashboardData(token, endpoints, onExpired)
 
   return (
     <div className="dash-reference-grid">
-      {admin && <Panel title="Entreprises et départements" icon={Building2}>
-        <div className="workspace-body workspace-actions">
-          <AddCompany token={token} onExpired={onExpired} onCreated={companies.reload} />
+      {admin && <Panel title="Entreprises et départements" icon={Building2} className="dash-panel management-directory reference-tools">
+        <div className="workspace-actions directory-command-bar">
+          <AddCompany primary token={token} onExpired={onExpired} onCreated={companies.reload} />
           <AddDepartment companies={companies} token={token} onExpired={onExpired} onCreated={retry} />
         </div>
       </Panel>}
       {visible.map(({ key, title, icon, columns }) => (
-        <Panel key={key} title={title} icon={icon}>
+        <Panel key={key} title={title} icon={icon}
+          className={`dash-panel management-directory reference-table${key === 'sla' || key === 'departments' ? ' reference-wide' : ''}`}>
           <DataState value={data[key]} error={errors[key]} retry={retry}>
-            <DataTable columns={columns} rows={data[key]?.data} empty="Aucune donnée disponible." />
+            <DataTable label={title} columns={columns} rows={data[key]?.data} empty="Aucune donnée disponible." />
           </DataState>
         </Panel>
       ))}
@@ -295,7 +313,6 @@ function ReferenceSection({ token, onExpired, staff, admin, individual }) {
 function Dashboard({ user, token, onExpired, onLogout, account }) {
   const { section = '', itemId } = useParams()
   const ticketId = section === 'tickets' ? itemId : undefined
-  const { state } = useLocation()
   const navigate = useNavigate()
   const [navigationOpen, setNavigationOpen] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
@@ -343,11 +360,38 @@ function Dashboard({ user, token, onExpired, onLogout, account }) {
 
   return (
     <div className="dash-shell" data-workspace={role} data-navigation-open={navigationOpen}>
+      <header className="dash-header">
+        <div className="workspace-header-brand">
+          <button className="workspace-icon-button workspace-menu-toggle" type="button" aria-controls="workspace-navigation"
+            aria-label={navigationOpen ? 'Fermer la navigation' : 'Ouvrir la navigation'} aria-expanded={navigationOpen}
+            onClick={() => setNavigationOpen(!navigationOpen)}><Menu size={20} aria-hidden="true" /></button>
+          <Link className="dash-brand" to="/dashboard" onClick={() => setNavigationOpen(false)}>
+            <span className="workspace-brand-symbol"><Headset size={19} aria-hidden="true" /></span>
+            <strong>SupportDesk</strong>
+          </Link>
+        </div>
+        <form className="workspace-search" role="search" onSubmit={searchTickets}>
+          <button className="workspace-icon-button" type="submit" aria-label="Rechercher un ticket"><Search size={17} aria-hidden="true" /></button>
+          <input type="search" aria-label="Référence, titre ou description du ticket" name="search" maxLength={150} placeholder="Rechercher un ticket" />
+        </form>
+        <div className="workspace-header-actions">
+          <Link className="workspace-icon-button workspace-header-bell" to={dashboardPath('notifications')}
+            aria-label={unread ? `Notifications, ${unread} non lues` : 'Notifications'}
+            onClick={() => setNavigationOpen(false)}>
+            <Bell size={19} aria-hidden="true" />
+            {unread > 0 && <span aria-hidden="true">{unread > 99 ? '99+' : unread}</span>}
+          </Link>
+          <Link className="dash-profile" to={dashboardPath('compte')} aria-label="Mon compte" onClick={() => setNavigationOpen(false)}>
+            <span className="dash-avatar" aria-hidden="true">{initials}</span>
+            <span><strong>{user.name}</strong><small>{user.role?.name}</small></span>
+          </Link>
+        </div>
+      </header>
       <aside className="dash-sidebar" id="workspace-navigation">
-        <Link className="dash-brand" to="/dashboard" onClick={() => setNavigationOpen(false)}>
-          <span className="workspace-brand-symbol"><Headset size={21} aria-hidden="true" /></span>
-          <span><strong>Support<span>Desk</span></strong><small>{user.role?.name}</small></span>
-        </Link>
+        <div className="workspace-sidebar-role">
+          <span className="workspace-role-dot" aria-hidden="true" />
+          <span><strong>{user.role?.name}</strong>{companyClient && user.company?.name && <small>{user.company.name}</small>}</span>
+        </div>
         <nav className="dash-nav" aria-label="Navigation du tableau de bord">
           {groups.map(([group, routes]) => (
             <div className="workspace-nav-group" key={group}>
@@ -370,37 +414,18 @@ function Dashboard({ user, token, onExpired, onLogout, account }) {
         {logoutError && <p className="dash-inline-error" role="alert">{logoutError}</p>}
       </aside>
       <main className="dash-main">
-        <header className="dash-header">
-          <div className="workspace-breadcrumb">
-            <button className="workspace-icon-button workspace-menu-toggle" type="button" aria-controls="workspace-navigation"
-              aria-label={navigationOpen ? 'Fermer la navigation' : 'Ouvrir la navigation'} aria-expanded={navigationOpen}
-              onClick={() => setNavigationOpen(!navigationOpen)}><Menu size={20} aria-hidden="true" /></button>
-            <Link className="workspace-breadcrumb-home" to="/dashboard" aria-label="Tableau de bord"
-              onClick={() => setNavigationOpen(false)}><LayoutDashboard size={17} aria-hidden="true" /></Link>
-            <ChevronRight size={14} aria-hidden="true" />
-            {section ? <h1>{title}</h1> : <span>Vue d’ensemble</span>}
-          </div>
-          <div className="workspace-header-actions">
-            <form className="workspace-search" role="search" onSubmit={searchTickets}>
-              <input type="search" aria-label="Référence, titre ou description du ticket" name="search" maxLength={150} placeholder="Rechercher un ticket" />
-              <button className="workspace-icon-button" type="submit" aria-label="Rechercher un ticket"><Search size={17} aria-hidden="true" /></button>
-            </form>
-            <Link className="workspace-icon-button workspace-header-bell" to={dashboardPath('notifications')}
-              aria-label={unread ? `Notifications, ${unread} non lues` : 'Notifications'}
-              onClick={() => setNavigationOpen(false)}>
-              <Bell size={19} aria-hidden="true" />
-              {unread > 0 && <span aria-hidden="true">{unread > 99 ? '99+' : unread}</span>}
-            </Link>
-            <Link className="dash-profile" to={dashboardPath('compte')} aria-label="Mon compte" onClick={() => setNavigationOpen(false)}>
-              <span className="dash-avatar" aria-hidden="true">{initials}</span>
-              <span><strong>{user.name}</strong><small>{user.role?.name}</small></span>
-            </Link>
-          </div>
-        </header>
         <div className="dash-content">
+          {section && <div className="workspace-page-heading">
+            <nav className="workspace-breadcrumb" aria-label="Fil d’Ariane">
+              <Link to="/dashboard">Vue d’ensemble</Link>
+              <ChevronRight size={14} aria-hidden="true" />
+              <span aria-current="page">{title}</span>
+            </nav>
+            <h1>{title}</h1>
+          </div>}
           {section === '' && <WorkspaceOverview user={user} token={token} onExpired={onExpired} unread={unread} />}
           {section === 'tickets' && <Tickets token={token} user={user} onExpired={onExpired}
-            id={ticketId} canCreate={supervisor || role === 'client' || companyClient} title={ticketTitle} created={state?.created} />}
+            id={ticketId} canCreate={supervisor || role === 'client' || companyClient} title={ticketTitle} />}
           {section === 'categories' && <PaginatedSection key="categories" token={token} onExpired={onExpired} supervisor={supervisor} admin={admin} />}
           {section === 'equipe' && <PaginatedSection key="team" token={token} onExpired={onExpired} team admin={admin} />}
           {section === 'referentiels' && <ReferenceSection token={token} onExpired={onExpired} staff={supervisor || technician} admin={admin} individual={role === 'client'} />}

@@ -1,9 +1,8 @@
 import { useEffect, useState } from 'react'
-import { ArrowLeft, ArrowRight, Plus, Search, Ticket, Archive, Phone, RefreshCw, RotateCcw, Save, X } from 'lucide-react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { ArrowLeft, ArrowRight, Eye, History, Plus, Search, Ticket, Archive, Phone, RefreshCw, RotateCcw, Save, UserRoundPlus, X } from 'lucide-react'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import api, { authorization } from './services/api'
-import './Tickets.css'
-import TicketWorkspace from './TicketWorkspace'
+import TicketWorkspace, { TicketTracking } from './TicketWorkspace'
 import { loadApiData, useAction } from './services/useApi'
 
 const base = '/dashboard/tickets'
@@ -60,10 +59,12 @@ function TicketBadge({ item }) {
 
 function TicketList({ token, user, onExpired, canCreate, title }) {
   const [query, setQuery] = useSearchParams()
+  const { search: listSearch, state } = useLocation()
   const archived = query.get('archived') === '1' && user.role?.slug === 'admin'
   const search = query.get('search') ?? ''
   const status = query.get('status_id') ?? ''
   const priority = query.get('priority_id') ?? ''
+  const hasFilters = Boolean(search || status || priority)
   const page = Math.max(1, Number.parseInt(query.get('page'), 10) || 1)
   const filters = new URLSearchParams({ page, ...(search && { search }), ...(status && { status_id: status }),
     ...(priority && { priority_id: priority }), ...(archived && { archived: '1' }) })
@@ -89,6 +90,11 @@ function TicketList({ token, user, onExpired, canCreate, title }) {
     setQuery(params)
   }
 
+  function clearFilters(event) {
+    event.currentTarget.form.reset()
+    setQuery(archived ? { archived: '1' } : {})
+  }
+
   function toggleArchive() {
     const params = new URLSearchParams(filters)
     params.delete('page')
@@ -97,7 +103,7 @@ function TicketList({ token, user, onExpired, canCreate, title }) {
     setQuery(params)
   }
 
-  return <section className="dash-panel">
+  return <section className="dash-panel ticket-list-panel">
     <div className="dash-panel-header">
       <h2><Ticket size={19} aria-hidden="true" />{title}</h2>
       <div className="workspace-actions">
@@ -105,9 +111,12 @@ function TicketList({ token, user, onExpired, canCreate, title }) {
           onClick={toggleArchive}>
           <Archive size={15} aria-hidden="true" /> {archived ? 'Voir les tickets courants' : 'Voir les archives'}
         </button>}
-        {canCreate && !archived && <Link className="ticket-button" to={`${base}/nouveau`}><Plus size={17} /> Nouveau ticket</Link>}
+        {canCreate && !archived && <Link className="ticket-button" to={`${base}/nouveau`}><Plus size={17} aria-hidden="true" /> Nouveau ticket</Link>}
       </div>
     </div>
+    {!archived && state?.createdReference && <p className="notice success ticket-created" role="status">
+      Ticket créé. Référence <strong>{state.createdReference}</strong>.
+    </p>}
     <form className="ticket-filters" onSubmit={applyFilters}>
       <label>Rechercher<input key={search} name="search" type="search" defaultValue={search} maxLength={150} placeholder="Référence, titre ou description" /></label>
       <label>Statut<select key={status + (statuses.data ? '-loaded' : '')} name="status" defaultValue={status}>
@@ -118,7 +127,12 @@ function TicketList({ token, user, onExpired, canCreate, title }) {
         <option value="">Toutes les priorités</option>
         {priorities.data?.data.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
       </select></label>
-      <button className="ticket-button" type="submit"><Search size={16} /> Rechercher</button>
+      <div className="ticket-filter-actions">
+        <button className="ticket-button" type="submit"><Search size={16} aria-hidden="true" /> Rechercher</button>
+        {hasFilters && <button className="ticket-button ticket-link-button" type="button" onClick={clearFilters}>
+          <X size={16} aria-hidden="true" /> Effacer les filtres
+        </button>}
+      </div>
     </form>
     {(statuses.error || priorities.error) && <p className="dash-state" role="alert">
       Certains filtres sont indisponibles.{' '}
@@ -128,18 +142,39 @@ function TicketList({ token, user, onExpired, canCreate, title }) {
       {request.data?.data.length ? <div className="dash-table-wrap" role="region" aria-label="Liste des tickets" tabIndex={0}>
         <table className="dash-table ticket-table">
           <thead><tr>
-            <th scope="col">Ticket</th><th scope="col">Statut</th><th scope="col">Priorité</th>
-            <th scope="col">Catégorie</th><th scope="col">Créé le</th>
+            <th scope="col">Ticket</th><th scope="col">Client ou entreprise</th><th scope="col">Technicien</th>
+            <th scope="col">Statut</th><th scope="col">Priorité</th>
+            <th scope="col">Catégorie</th><th scope="col">Créé le</th><th scope="col">Actions</th>
           </tr></thead>
-          <tbody>{request.data.data.map((ticket) => <tr key={ticket.id}>
-            <td><Link className="ticket-title-link" to={`${base}/${ticket.id}${archived ? '?archived=1' : ''}`}>
-              <strong>{ticket.title}</strong><small>{ticket.reference}</small>
-            </Link></td>
-            <td><TicketBadge item={ticket.status} /></td><td><TicketBadge item={ticket.priority} /></td>
-            <td>{ticket.category.name}</td><td>{formatDate(ticket.created_at)}</td>
-          </tr>)}</tbody>
+          <tbody>{request.data.data.map((ticket) => {
+            const detailPath = `${base}/${ticket.id}${archived ? '?archived=1' : ''}`
+            const returnState = { listSearch }
+            return <tr key={ticket.id}>
+              <td><Link className="ticket-title-link" to={detailPath} state={returnState}>
+                <strong>{ticket.title}</strong><small>{ticket.reference}</small>
+              </Link></td>
+              <td>{ticket.company?.name ?? ticket.requester?.name ?? 'Non renseigné'}</td>
+              <td>{ticket.resolver?.name ?? ticket.technician?.name ?? 'Non affecté'}</td>
+              <td><TicketBadge item={ticket.status} /></td><td><TicketBadge item={ticket.priority} /></td>
+              <td>{ticket.category.name}</td><td>{formatDate(ticket.created_at)}</td>
+              <td><div className="ticket-row-actions">
+                {ticket.can_assign && !archived && <Link className="ticket-button ticket-link-button ticket-details-action"
+                  to={detailPath + '#affectation'} state={returnState} aria-label={`Affecter un technicien au ticket ${ticket.reference}`}>
+                  <UserRoundPlus size={15} aria-hidden="true" /> Affecter
+                </Link>}
+                <Link className="ticket-button ticket-link-button ticket-details-action" to={detailPath + '#suivi'} state={returnState}
+                  aria-label={`Suivi du ticket ${ticket.reference}`}>
+                  <History size={15} aria-hidden="true" /> Suivi
+                </Link>
+                <Link className="ticket-button ticket-link-button ticket-details-action" to={detailPath} state={returnState}
+                  aria-label={`Voir les détails du ticket ${ticket.title} (${ticket.reference})`}>
+                  <Eye size={15} aria-hidden="true" /> Voir les détails
+                </Link>
+              </div></td>
+            </tr>
+          })}</tbody>
         </table>
-      </div> : <p className="dash-state">{search || status || priority
+      </div> : <p className="dash-state ticket-empty">{hasFilters
         ? 'Aucun ticket ne correspond à ces filtres.'
         : 'Aucun ticket à afficher.'}</p>}
       {request.data?.meta.last_page > 1 && <nav className="dash-pagination" aria-label="Pagination des tickets">
@@ -185,7 +220,7 @@ function NewTicket({ token, user, onExpired }) {
     setNotice('')
     try {
       const { data } = await api.post('/tickets', fields, authorization(token))
-      navigate(`${base}/${data.data.id}`, { replace: true, state: { created: true } })
+      navigate(base, { replace: true, state: { createdReference: data.data.reference } })
     } catch (error) {
       if (error.response?.status === 401) onExpired()
       else if (error.response?.status === 422) setErrors(error.response.data.errors)
@@ -298,28 +333,41 @@ function TicketContactPhone({ ticket, token, onExpired, onUpdated }) {
   </div>
 }
 
-function TicketDetails({ token, user, onExpired, id, created }) {
+function TicketDetails({ token, user, onExpired, id }) {
   const [query] = useSearchParams()
+  const { hash, state } = useLocation()
   const navigate = useNavigate()
   const archived = query.get('archived') === '1' && user.role?.slug === 'admin'
+  const returnSearch = state?.listSearch ?? (archived ? '?archived=1' : '')
   const restore = useAction(token, onExpired)
   const request = useTicketData(`/tickets/${id}${archived ? '?archived=1' : ''}`, token, onExpired)
   const ticket = request.data?.data
+
+  useEffect(() => {
+    if (!ticket?.id || !['#affectation', '#suivi'].includes(hash)) return
+    const anchor = document.getElementById(hash.slice(1))
+    if (anchor) {
+      anchor.focus({ preventScroll: true })
+      anchor.scrollIntoView({ block: 'start' })
+    }
+  }, [hash, ticket?.id])
 
   return <>
     <section className="dash-panel ticket-detail-panel">
     <div className="dash-panel-header">
       <h2><Ticket size={19} aria-hidden="true" />{ticket?.reference || 'Détail du ticket'}</h2>
-      <Link className="dash-panel-link" to={base + (archived ? '?archived=1' : '')}><ArrowLeft size={15} /> Retour aux tickets</Link>
+      <Link className="dash-panel-link" to={{ pathname: base, search: returnSearch }}><ArrowLeft size={15} aria-hidden="true" /> Retour aux tickets</Link>
     </div>
     <TicketState request={request}>
       {ticket && <div className="ticket-detail">
-        {created && <p className="notice success" role="status">Votre ticket a été créé.</p>}
         <h3>{ticket.title}</h3>
         <div className="ticket-detail-badges"><TicketBadge item={ticket.status} /><TicketBadge item={ticket.priority} /></div>
         <h4>Description</h4><p className="ticket-description">{ticket.description}</p>
         {ticket.resolution && <><h4>Résolution</h4><p className="ticket-description">{ticket.resolution}</p></>}
         <dl className="ticket-meta">
+          <div><dt>{ticket.company ? 'Entreprise' : 'Demandeur'}</dt><dd>{ticket.company?.name ?? ticket.requester?.name ?? 'Non renseigné'}</dd></div>
+          {ticket.company && ticket.requester && <div><dt>Demandeur</dt><dd>{ticket.requester.name}</dd></div>}
+          <div><dt>{ticket.resolver ? 'Résolu par' : 'Technicien affecté'}</dt><dd>{ticket.resolver?.name ?? ticket.technician?.name ?? 'Non affecté'}</dd></div>
           <TicketContactPhone key={ticket.id} ticket={ticket} token={token} onExpired={onExpired} onUpdated={request.refresh} />
           <div><dt>Catégorie</dt><dd>{ticket.category.name}</dd></div>
           {user.role?.slug !== 'client' && <div><dt>Département</dt><dd>{ticket.department?.name ?? '—'}</dd></div>}
@@ -332,20 +380,21 @@ function TicketDetails({ token, user, onExpired, id, created }) {
     </section>
     {ticket && !archived && <TicketWorkspace key={ticket.id} ticket={ticket} user={user} token={token}
       onExpired={onExpired} onChange={request.refresh} />}
-    {ticket && archived && <section className="dash-panel workspace-body">
+    {ticket && archived && <><TicketTracking key={ticket.id} ticket={ticket} token={token} onExpired={onExpired} archived />
+    <section className="dash-panel workspace-body">
       {restore.error && <p className="notice error" role="alert">{restore.error}</p>}
       <button className="ticket-button" disabled={restore.busy} onClick={() => restore.run(
         { method: 'patch', url: '/tickets/' + id + '/restore' }, () => navigate(base + '/' + id, { replace: true }),
       )}><RotateCcw size={15} aria-hidden="true" /> Restaurer le ticket</button>
-    </section>}
+    </section></>}
   </>
 }
 
-export default function Tickets({ token, user, onExpired, id, canCreate, title, created }) {
+export default function Tickets({ token, user, onExpired, id, canCreate, title }) {
   if (id === 'nouveau') return canCreate
     ? <NewTicket token={token} user={user} onExpired={onExpired} />
     : <p className="dash-state" role="alert">Votre rôle ne permet pas de créer un ticket. <Link className="dash-panel-link" to={base}>Retour aux tickets</Link></p>
   if (id && !/^\d+$/.test(id)) return <p className="dash-state" role="alert">Ticket introuvable. <Link className="dash-panel-link" to={base}>Retour aux tickets</Link></p>
-  if (id) return <TicketDetails token={token} user={user} onExpired={onExpired} id={id} created={created} />
+  if (id) return <TicketDetails token={token} user={user} onExpired={onExpired} id={id} />
   return <TicketList token={token} user={user} onExpired={onExpired} canCreate={canCreate} title={title} />
 }

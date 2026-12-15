@@ -1,14 +1,16 @@
-import { useCallback, useEffect, useState } from 'react'
-import { ArrowRight, Eye, EyeOff, Headset, LockKeyhole, Mail, Phone, UserRound, Save } from 'lucide-react'
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
+import { ArrowRight, Building2, CircleCheck, Eye, EyeOff, Headset, LockKeyhole, Mail, Network, Phone, UserRound, Save } from 'lucide-react'
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import api, { authorization } from './services/api'
-import Dashboard from './Dashboard'
 import { useAction } from './services/useApi'
 import { unregisterPush } from './services/notificationChannels'
+import './Dashboard.css'
+import './Tickets.css'
 import './App.css'
 import './Theme.css'
 import brandImage from './assets/supportdesk-brand.png'
 
+const Dashboard = lazy(() => import('./Dashboard'))
 const sessionKey = 'supportdesk.token'
 
 function errorMessage(error) {
@@ -17,22 +19,24 @@ function errorMessage(error) {
 
 function Layout({ children }) {
   return (
-    <main className="auth-shell">
-      <aside className="brand-panel">
+    <div className="auth-page">
+      <header className="auth-header">
         <Link className="wordmark" to="/" aria-label="Accueil SupportDesk">
-          <span className="brand-icon"><Headset size={23} aria-hidden="true" /></span>
-          <span>Support<span className="brand-accent">Desk</span></span>
+          <span className="brand-icon"><Headset size={18} aria-hidden="true" /></span>
+          SupportDesk
         </Link>
-        <div className="brand-copy">
-          <h2>Votre espace<br />d’assistance.</h2>
-          <p>Créez une demande, échangez avec le support et suivez sa résolution.</p>
-        </div>
-        <div className="brand-art" aria-hidden="true">
-          <img src={brandImage} alt="" decoding="async" />
-        </div>
-      </aside>
-      <section className="main-panel">{children}</section>
-    </main>
+      </header>
+      <main className="auth-shell">
+        <div className="main-panel">{children}</div>
+        <aside className="brand-panel">
+          <div className="brand-copy">
+            <h2>Votre espace d’assistance</h2>
+            <p>Créez une demande, échangez avec le support et suivez sa résolution.</p>
+          </div>
+          <div className="brand-art" aria-hidden="true"><img src={brandImage} alt="" decoding="async" /></div>
+        </aside>
+      </main>
+    </div>
   )
 }
 
@@ -110,40 +114,37 @@ function AuthForm({ register = false, onLogin }) {
   }
 
   return (
-    <div className="auth-content">
-      <div className="page-icon"><LockKeyhole size={21} aria-hidden="true" /></div>
+    <div className={register ? 'auth-content auth-register' : 'auth-content'}>
+      <div className="page-icon">{register ? <UserRound size={21} aria-hidden="true" /> : <LockKeyhole size={21} aria-hidden="true" />}</div>
       <h1>{register ? 'Créer un compte' : 'Connexion'}</h1>
-      <p className="subtitle">
-        {register ? 'Inscrivez-vous pour accéder à votre espace d’assistance.' : 'Connectez-vous à votre espace d’assistance.'}
-      </p>
       {query.get('email-verified') === '1' && !register && <p className="notice success" role="status">Votre adresse e-mail a été vérifiée.</p>}
       {state?.message && !register && <p className="notice success" role="status">{state.message}</p>}
       {notice && <p className="notice error" role="alert">{notice}</p>}
       <form onSubmit={submit}>
-        {register && (
+        {register && <fieldset className="auth-account-type" aria-describedby={errors.account_type ? 'account-type-error' : undefined}>
+          <legend>Type de compte</legend>
+          <div className="auth-account-options">
+            <label><input type="radio" name="account_type" value="individual" checked={accountType === 'individual'}
+              onChange={(event) => setAccountType(event.target.value)} /><UserRound size={17} aria-hidden="true" /> Client individuel</label>
+            <label><input type="radio" name="account_type" value="company" checked={accountType === 'company'}
+              onChange={(event) => setAccountType(event.target.value)} /><Building2 size={17} aria-hidden="true" /> Entreprise</label>
+          </div>
+          {errors.account_type && <p id="account-type-error" className="field-error" role="alert">{errors.account_type[0]}</p>}
+        </fieldset>}
+        {register && <div className="auth-field-grid">
           <Field name="name" label="Nom complet" icon={UserRound} autoComplete="name"
             placeholder="Camille Martin" required maxLength={150} error={errors.name} />
-        )}
+          <Field name="phone" label="Téléphone " icon={Phone} type="tel" autoComplete="tel"
+            placeholder="+212 6 00 00 00 00" maxLength={30} error={errors.phone} />
+        </div>}
         <Field name="email" label="Adresse e-mail" icon={Mail} type="email" autoComplete="username"
           placeholder="vous@exemple.fr" defaultValue={register ? '' : state?.email} required maxLength={255} error={errors.email} />
-        {register && (
-          <Field name="phone" label="Téléphone (facultatif)" icon={Phone} type="tel" autoComplete="tel"
-            placeholder="+212 6 00 00 00 00" maxLength={30} error={errors.phone} />
-        )}
-        {register && <div className="field">
-          <label htmlFor="account_type">Type de compte</label>
-          <select id="account_type" name="account_type" className="auth-select" value={accountType}
-            onChange={(event) => setAccountType(event.target.value)}>
-            <option value="individual">Client individuel</option>
-            <option value="company">Entreprise</option>
-          </select>
-        </div>}
-        {register && accountType === 'company' && <>
-          <Field name="company_name" label="Nom de l’entreprise" icon={UserRound} autoComplete="organization"
+        {register && accountType === 'company' && <div className="auth-field-grid auth-company-fields">
+          <Field name="company_name" label="Nom de l’entreprise" icon={Building2} autoComplete="organization"
             placeholder="Ex. Atlas Industrie" required maxLength={150} error={errors.company_name} />
-          <Field name="department_name" label="Premier département ou service (facultatif)" icon={UserRound}
+          <Field name="department_name" label="Département ou service " icon={Network}
             placeholder="Ex. Comptabilité" maxLength={150} error={errors.department_name} />
-        </>}
+        </div>}
         <Field name="password" label="Mot de passe" icon={LockKeyhole} type="password"
           autoComplete={register ? 'new-password' : 'current-password'} placeholder="Votre mot de passe"
           hint={register ? '8 caractères minimum, avec majuscule, minuscule, chiffre et symbole.' : undefined}
@@ -153,12 +154,12 @@ function AuthForm({ register = false, onLogin }) {
             type="password" autoComplete="new-password" placeholder="Saisissez à nouveau votre mot de passe"
             required maxLength={72} error={errors.password_confirmation} />
         )}
+        {!register && <Link className="auth-recovery-link" to="/forgot-password">Mot de passe oublié ?</Link>}
         <button className="primary-button" disabled={busy} type="submit">
           {busy ? 'Veuillez patienter…' : register ? 'Créer mon compte' : 'Se connecter'}
           <ArrowRight size={18} aria-hidden="true" />
         </button>
       </form>
-      {!register && <p className="form-switch"><Link to="/forgot-password">Mot de passe oublié ?</Link></p>}
       <p className="form-switch">
         {register ? 'Vous avez déjà un compte ?' : 'Vous n’avez pas encore de compte ?'}{' '}
         <Link to={register ? '/login' : '/register'}>{register ? 'Se connecter' : 'Créer un compte'}</Link>
@@ -225,31 +226,39 @@ function Account({ user, token, onChange, onExpired }) {
     })
   }
 
-  return <>
-    <section className="dash-panel ticket-detail-panel">
-      <div className="dash-panel-header"><h2>Profil</h2></div>
+  return <div className="account-layout">
+    <section className="dash-panel management-directory account-panel">
+      <div className="dash-panel-header"><h2><UserRound size={19} aria-hidden="true" /> Profil</h2></div>
+      {(user.role || user.company || user.department) && <dl className="account-membership">
+        {user.role && <div><dt>Rôle</dt><dd>{user.role.name}</dd></div>}
+        {user.company && <div><dt>Entreprise</dt><dd>{user.company.name}</dd></div>}
+        {user.department && <div><dt>Département ou service</dt><dd>{user.department.name}</dd></div>}
+      </dl>}
       <form className="workspace-form workspace-body" onSubmit={saveProfile}>
         {saved && <p className="notice success" role="status">Profil enregistré.</p>}
         {profile.error && <p className="notice error" role="alert">{profile.error}</p>}
         <label>Nom complet<input name="name" autoComplete="name" maxLength={150} defaultValue={user.name} required /></label>
         <label>Adresse e-mail<input name="email" type="email" autoComplete="email" maxLength={255} defaultValue={user.email} required /></label>
-        <label>Téléphone<input name="phone" type="tel" autoComplete="tel" maxLength={30} defaultValue={user.phone ?? ''} /></label>
-        {user.company && <p className="workspace-muted">Entreprise · {user.company.name}</p>}
-        {user.department && <p className="workspace-muted">Département ou service · {user.department.name}</p>}
+        <label>Téléphone (facultatif)<input name="phone" type="tel" autoComplete="tel" maxLength={30} defaultValue={user.phone ?? ''} /></label>
         <label>Mot de passe actuel (pour modifier l’e-mail)<input name="current_password" type="password" autoComplete="current-password" /></label>
-        <button className="ticket-button" disabled={profile.busy}><Save size={15} aria-hidden="true" /> Enregistrer le profil</button>
+        <button className="ticket-button" type="submit" disabled={profile.busy}><Save size={15} aria-hidden="true" /> Enregistrer le profil</button>
       </form>
-      <div className="workspace-body">
+      <div className="workspace-body account-verification">
         {verificationMessage && <p role="status">{verificationMessage}</p>}
         {verification.error && <p role="alert" className="notice error">{verification.error}</p>}
-        {user.email_verified_at ? <span className="workspace-muted">Adresse e-mail vérifiée</span>
-          : <button className="dash-text-button" disabled={verification.busy} onClick={() => verification.run(
-            { method: 'post', url: '/auth/email/resend' }, (response) => setVerificationMessage(response.message),
-          )}><Mail size={15} aria-hidden="true" /> Vérifier mon adresse e-mail</button>}
+        <div className="workspace-actions">
+          {user.email_verified_at ? <span className="dash-badge dash-badge-green account-email-status"><CircleCheck size={15} aria-hidden="true" /> Adresse e-mail vérifiée</span>
+            : <>
+              <span className="dash-badge account-email-status">Adresse e-mail à vérifier</span>
+              <button className="ticket-button ticket-link-button" type="button" disabled={verification.busy} onClick={() => verification.run(
+                { method: 'post', url: '/auth/email/resend' }, (response) => setVerificationMessage(response.message),
+              )}><Mail size={15} aria-hidden="true" /> Vérifier mon adresse e-mail</button>
+            </>}
+        </div>
       </div>
     </section>
-    <section className="dash-panel ticket-detail-panel">
-      <div className="dash-panel-header"><h2>Mot de passe</h2></div>
+    <section className="dash-panel management-directory account-panel">
+      <div className="dash-panel-header"><h2><LockKeyhole size={19} aria-hidden="true" /> Mot de passe</h2></div>
       <form className="workspace-form workspace-body" onSubmit={(event) => {
         event.preventDefault()
         password.run({ method: 'put', url: '/auth/password', data: Object.fromEntries(new FormData(event.currentTarget)) }, onExpired)
@@ -258,10 +267,10 @@ function Account({ user, token, onChange, onExpired }) {
         <label>Mot de passe actuel<input name="current_password" type="password" autoComplete="current-password" required /></label>
         <label>Nouveau mot de passe<input name="password" type="password" autoComplete="new-password" minLength={8} maxLength={72} required /></label>
         <label>Confirmer le nouveau mot de passe<input name="password_confirmation" type="password" autoComplete="new-password" minLength={8} maxLength={72} required /></label>
-        <button className="ticket-button" disabled={password.busy}><LockKeyhole size={15} aria-hidden="true" /> Changer le mot de passe</button>
+        <button className="ticket-button" type="submit" disabled={password.busy}><LockKeyhole size={15} aria-hidden="true" /> Changer le mot de passe</button>
       </form>
     </section>
-  </>
+  </div>
 }
 
 function SignedInRedirect() {
@@ -344,7 +353,9 @@ function App() {
           <Route path="/reset-password" element={<Layout><RecoveryForm key="reset" reset /></Layout>} />
           <Route path="/compte" element={<Navigate to="/dashboard/compte" replace />} />
           <Route path="/dashboard/:section?/:itemId?" element={user ? (
-            <Dashboard user={user} token={token} onExpired={clearSession} onLogout={signOut} account={<Account user={user} token={token} onChange={setUser} onExpired={clearSession} />} />
+            <Suspense fallback={<main className="dash-content" role="status">Chargement de votre espace…</main>}>
+              <Dashboard user={user} token={token} onExpired={clearSession} onLogout={signOut} account={<Account user={user} token={token} onChange={setUser} onExpired={clearSession} />} />
+            </Suspense>
           ) : <SignInRedirect />} />
           <Route path="*" element={<Navigate to={user ? '/dashboard' : '/login'} replace />} />
         </Routes>

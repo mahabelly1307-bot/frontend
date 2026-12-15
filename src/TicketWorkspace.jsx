@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Clock3, History, MessageSquare, Paperclip, Star, UserRound, Archive, ArrowLeft, ArrowRight, Check, Pencil, RefreshCw, Save, Trash2, UserRoundMinus, UserRoundPlus, X } from 'lucide-react'
+import { Clock3, History, MessageSquare, Paperclip, Star, Archive, ArrowLeft, ArrowRight, Check, Pencil, RefreshCw, Save, Trash2, UserRoundMinus, UserRoundPlus, X } from 'lucide-react'
 import { downloadBlob, useAction, useSection } from './services/useApi'
 
 const date = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeStyle: 'short' })
@@ -15,9 +15,11 @@ const labels = {
   closed: 'Clôturer', reopened: 'Rouvrir', cancelled: 'Annuler',
 }
 
-function Section({ icon: Icon, title, children }) {
-  return <section className="dash-panel ticket-detail-panel workspace-section">
-    <div className="dash-panel-header"><h2><Icon size={19} aria-hidden="true" />{title}</h2></div>
+function Section({ icon: Icon, title, children, id }) {
+  return <section className="dash-panel ticket-detail-panel workspace-section" aria-labelledby={id}>
+    <div className="dash-panel-header"><h2 id={id} tabIndex={id ? -1 : undefined} className={id ? 'ticket-anchor' : undefined}>
+      <Icon size={19} aria-hidden="true" />{title}
+    </h2></div>
     <div className="workspace-body">{children}</div>
   </section>
 }
@@ -38,11 +40,12 @@ function TicketActions({ ticket, user, token, onExpired, onChange, base }) {
   const assigned = ticket.technician?.id === user.id && role === 'technician'
   const status = ticket.status.slug
   const final = status === 'closed' || status === 'cancelled'
-  const canAssign = supervisor && ['new', 'assigned', 'in_progress', 'on_hold', 'reopened'].includes(status)
-  const team = useSection(canAssign ? '/technicians?per_page=100' : null, token, onExpired)
+  const canAssign = ticket.can_assign
+  const team = useSection(canAssign ? '/technicians?per_page=100' : null, token, onExpired, false, null, 0, true)
   const action = useAction(token, onExpired)
   const [target, setTarget] = useState('')
   const [confirming, setConfirming] = useState(false)
+  const [assignmentMessage, setAssignmentMessage] = useState('')
   const allowed = []
 
   if (assigned && ['assigned', 'on_hold', 'reopened'].includes(status)) allowed.push('in_progress')
@@ -65,23 +68,39 @@ function TicketActions({ ticket, user, token, onExpired, onChange, base }) {
     })
   }
 
+  function assign(event) {
+    event.preventDefault()
+    setAssignmentMessage('')
+    const fields = Object.fromEntries(new FormData(event.currentTarget))
+    action.run({ method: 'put', url: base + '/assignment', data: fields }, (response) => {
+      setAssignmentMessage(`Ticket affecté à ${response.data.technician.name}.`)
+      onChange()
+    })
+  }
+
+  function unassign() {
+    setAssignmentMessage('')
+    action.run({ method: 'delete', url: base + '/assignment' }, onChange)
+  }
+
   return <Section title="Actions du ticket" icon={Clock3}>
     <ErrorText action={action} />
-    {canAssign && <Load request={team}><form className="workspace-form" onSubmit={(event) => {
-      event.preventDefault()
-      const fields = Object.fromEntries(new FormData(event.currentTarget))
-      action.run({ method: 'put', url: base + '/assignment', data: fields }, onChange)
-    }}>
-      <label>Technicien<select name="technician_id" required defaultValue={ticket.technician?.id ?? ''}>
-        <option value="" disabled>Choisir un technicien</option>
-        {team.data?.data.map((member) => <option value={member.id} key={member.id}>{member.name} · {member.active_assignments} en cours</option>)}
-      </select></label>
-      <div className="workspace-actions">
-        <button className="ticket-button" disabled={action.busy}><UserRoundPlus size={15} aria-hidden="true" /> Affecter</button>
-        {ticket.technician && <button type="button" className="ticket-button ticket-link-button" disabled={action.busy}
-          onClick={() => action.run({ method: 'delete', url: base + '/assignment' }, onChange)}><UserRoundMinus size={15} aria-hidden="true" /> Retirer l’affectation</button>}
-      </div>
-    </form></Load>}
+    {canAssign && <div className="ticket-assignment">
+      <h3 id="affectation" className="ticket-anchor" tabIndex={-1}>Affecter un technicien</h3>
+      {assignmentMessage && <p className="notice success" role="status">{assignmentMessage}</p>}
+      <Load request={team}><form className="workspace-form" aria-labelledby="affectation" onSubmit={assign}>
+        <label>Technicien<select key={ticket.technician?.id ?? 'unassigned'} name="technician_id" required defaultValue={ticket.technician?.id ?? ''}>
+          <option value="" disabled>Choisir un technicien</option>
+          {team.data?.data.map((member) => <option value={member.id} key={member.id}>{member.name} · {member.active_assignments} en cours</option>)}
+        </select></label>
+        <div className="workspace-actions">
+          <button className="ticket-button" type="submit" disabled={action.busy || !team.data?.data.length}><UserRoundPlus size={15} aria-hidden="true" /> Affecter</button>
+          {ticket.technician && <button type="button" className="ticket-button ticket-link-button" disabled={action.busy}
+            onClick={unassign}><UserRoundMinus size={15} aria-hidden="true" /> Retirer l’affectation</button>}
+        </div>
+        {!team.data?.data.length && <p className="workspace-muted">Aucun technicien actif disponible.</p>}
+      </form></Load>
+    </div>}
     {allowed.length > 0 && <form className="workspace-form" onSubmit={transition}>
       <label>Changer l’état<select value={target} onChange={(event) => setTarget(event.target.value)} required>
         <option value="">Choisir une action</option>
@@ -230,24 +249,49 @@ function Rating({ ticket, user, token, onExpired, base }) {
   </Section>
 }
 
+export function TicketTracking({ ticket, token, onExpired, archived = false, revision = 0 }) {
+  const [page, setPage] = useState(1)
+  const params = new URLSearchParams({ page, ...(archived && { archived: '1' }) })
+  const history = useSection(`/tickets/${ticket.id}/history?${params}`, token, onExpired, false, null, revision)
+  const milestones = [
+    ['Création', ticket.created_at], ['Première réponse', ticket.first_response_at],
+    ['Résolution', ticket.resolved_at], ['Clôture', ticket.closed_at],
+  ]
+
+  return <Section title="Suivi du ticket" icon={History} id="suivi">
+    <p className="ticket-tracking-status"><strong>Statut actuel</strong> <span className="dash-badge ticket-badge">
+      <i style={{ backgroundColor: ticket.status.color }} aria-hidden="true" /> {ticket.status.name}
+    </span></p>
+    <dl className="ticket-meta">
+      {milestones.filter(([, timestamp]) => timestamp).map(([label, timestamp]) => <div key={label}>
+        <dt>{label}</dt><dd><time dateTime={timestamp}>{date.format(new Date(timestamp))}</time></dd>
+      </div>)}
+    </dl>
+    <h3 className="ticket-tracking-heading">Historique des étapes</h3>
+    <Load request={history}>
+      {history.data?.data.length ? <ol className="workspace-history ticket-timeline">{history.data.data.map((event) => (
+        <li key={event.id}><time dateTime={event.created_at}>{date.format(new Date(event.created_at))}</time> <span>{event.description}</span></li>
+      ))}</ol> : <p className="workspace-muted">Aucun événement enregistré.</p>}
+      {history.data?.meta.last_page > 1 && <nav className="dash-pagination" aria-label="Pagination de l’historique">
+        <button type="button" aria-label="Page précédente" disabled={page === 1} onClick={() => setPage(page - 1)}><ArrowLeft size={16} aria-hidden="true" /></button>
+        <span>Page {page} sur {history.data.meta.last_page}</span>
+        <button type="button" aria-label="Page suivante" disabled={page >= history.data.meta.last_page} onClick={() => setPage(page + 1)}><ArrowRight size={16} aria-hidden="true" /></button>
+      </nav>}
+    </Load>
+  </Section>
+}
+
 export default function TicketWorkspace({ ticket, user, token, onExpired, onChange }) {
   const base = '/tickets/' + ticket.id
   const props = { ticket, user, token, onExpired, onChange, base }
-  const history = useSection(base + '/history', token, onExpired)
-  const refresh = () => { onChange(); history.reload() }
+  const [historyRevision, setHistoryRevision] = useState(0)
+  const refresh = () => { onChange(); setHistoryRevision((current) => current + 1) }
 
   return <div className="ticket-workspace">
-    {ticket.technician && <Section title="Interlocuteur" icon={UserRound}><p>{ticket.technician.name}</p></Section>}
     <TicketActions {...props} onChange={refresh} />
+    <TicketTracking ticket={ticket} token={token} onExpired={onExpired} revision={historyRevision} />
     <Conversation {...props} onChange={refresh} />
     <Files {...props} />
     <Rating {...props} />
-    <Section title="Historique récent" icon={History}>
-      <Load request={history}>
-        {history.data?.data.length ? <ul className="workspace-history">{history.data.data.map((event) => (
-          <li key={event.id}><time dateTime={event.created_at}>{date.format(new Date(event.created_at))}</time> <span>{event.description}</span></li>
-        ))}</ul> : <p className="workspace-muted">Aucun événement enregistré.</p>}
-      </Load>
-    </Section>
   </div>
 }

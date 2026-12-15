@@ -1,8 +1,8 @@
 import { useId, useState } from 'react'
-import { Building2, Plus, RefreshCw, X } from 'lucide-react'
+import { Plus, RefreshCw, X } from 'lucide-react'
 import { useAction } from './services/useApi'
 
-export function AddCompany({ token, onExpired, onCreated }) {
+export function AddCompany({ token, onExpired, onCreated, primary = false }) {
   const action = useAction(token, onExpired)
   const formId = useId()
   const [open, setOpen] = useState(false)
@@ -19,9 +19,9 @@ export function AddCompany({ token, onExpired, onCreated }) {
   }
 
   return <>
-    <button className="ticket-button ticket-link-button" type="button" aria-expanded={open} aria-controls={formId}
+    <button className={primary ? 'ticket-button' : 'ticket-button ticket-link-button'} type="button" aria-expanded={open} aria-controls={open ? formId : undefined}
       onClick={() => { setMessage(''); setOpen(!open) }} disabled={action.busy}>
-      <Building2 size={17} aria-hidden="true" /> Ajouter une entreprise
+      <Plus size={17} aria-hidden="true" /> Ajouter une entreprise
     </button>
     {message && <p className="notice success admin-form-feedback" role="status">{message}</p>}
     {open && <form id={formId} className="workspace-form admin-create-form" onSubmit={submit} aria-label="Nouvelle entreprise">
@@ -35,7 +35,7 @@ export function AddCompany({ token, onExpired, onCreated }) {
   </>
 }
 
-export default function AddDepartment({ companies, company, token, onExpired, onCreated }) {
+export default function AddDepartment({ companies, company, token, onExpired, onCreated, primary = false }) {
   const action = useAction(token, onExpired)
   const formId = useId()
   const [open, setOpen] = useState(false)
@@ -54,9 +54,9 @@ export default function AddDepartment({ companies, company, token, onExpired, on
   }
 
   return <>
-    <button className="ticket-button ticket-link-button" type="button" aria-expanded={open} aria-controls={formId}
+    <button className={primary ? 'ticket-button' : 'ticket-button ticket-link-button'} type="button" aria-expanded={open} aria-controls={open ? formId : undefined}
       onClick={() => { setMessage(''); setOpen(!open) }} disabled={action.busy}>
-      <Building2 size={17} aria-hidden="true" /> Ajouter un département
+      <Plus size={17} aria-hidden="true" /> Ajouter un département
     </button>
     {message && <p className="notice success admin-form-feedback" role="status">{message}</p>}
     {open && <form id={formId} className="workspace-form admin-create-form" onSubmit={submit} aria-label="Nouveau département">

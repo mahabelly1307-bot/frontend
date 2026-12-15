@@ -121,7 +121,7 @@ export default function WorkspaceOverview({ user, token, onExpired, unread }) {
     admin: [[Users, 'Utilisateurs', details.data?.total_users], [Ticket, 'Tickets ouverts', stats?.open],
       [Headset, 'Techniciens', details.data?.total_technicians], [Bell, 'Notifications non lues', unread]],
     manager: [[Ticket, 'Tickets ouverts', stats?.open], [ListChecks, 'À affecter', stats?.unassigned],
-      [Clock3, 'En retard', stats?.overdue], [Headset, 'Techniciens actifs', details.data?.meta.total]],
+      [Clock3, 'En retard', stats?.overdue], [Headset, 'Techniciens actifs', details.data?.meta?.total]],
     technician: [[Ticket, 'Affectations actives', extra?.active_assignments], [CircleCheck, 'Tickets résolus', extra?.resolved_tickets],
       [Star, 'Note moyenne', extra?.average_rating], [Bell, 'Notifications non lues', unread]],
     company_client: [[Ticket, 'Tickets de l’entreprise', stats?.total], [Clock3, 'Tickets ouverts', stats?.open],
@@ -131,7 +131,7 @@ export default function WorkspaceOverview({ user, token, onExpired, unread }) {
   }
   const [PrimaryIcon, primaryLabel, primaryPath] = layout.primary
   const distribution = role === 'admin'
-    ? details.data?.users_by_role.map(({ id, name, users_count }) => ({ id, name, total: users_count }))
+    ? details.data?.users_by_role?.map(({ id, name, users_count }) => ({ id, name, total: users_count }))
     : role === 'company_client' ? stats?.by_department : stats?.by_status
   const monthly = stats?.monthly?.slice(-8)
   const companyName = role === 'company_client' ? extra?.name ?? user.company?.name : null
@@ -168,7 +168,7 @@ export default function WorkspaceOverview({ user, token, onExpired, unread }) {
       <Card title={layout.sideTitle} icon={layout.sideIcon}>
         <WorkspaceData request={role === 'admin' || role === 'technician' ? details : report}>
           {role === 'technician'
-            ? (extra?.specialties.length ? <ul className="workspace-specialties">
+            ? (extra?.specialties?.length ? <ul className="workspace-specialties">
               {extra.specialties.map(({ id, name }) => <li key={id}><Wrench size={16} aria-hidden="true" /> {name}</li>)}
             </ul> : <p className="dash-state">Aucune spécialité attribuée.</p>)
             : <Breakdown rows={distribution ?? []} empty="Aucune donnée disponible." />}
